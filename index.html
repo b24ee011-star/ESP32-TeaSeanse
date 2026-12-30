@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teasense • Tea Leaf AI Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- TensorFlow.js & Teachable Machine Image Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex">
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/30 z-30 hidden lg:hidden"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <!-- Brand -->
+    <div class="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-xl">
+          🍃
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 leading-none">Teasense</h1>
+          <p class="text-[11px] text-slate-500 mt-0.5">Leaf Health AI</p>
+        </div>
+      </div>
+      <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-500 hover:text-slate-900">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace</p>
+      <button data-view="analyze" onclick="switchView('analyze')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium bg-emerald-50 text-emerald-700 transition">
+        <i data-lucide="scan-search" class="w-4 h-4"></i>
+        Analyze Leaf
+      </button>
+      <button data-view="batch" onclick="switchView('batch')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+        <i data-lucide="layers" class="w-4 h-4"></i>
+        Batch Scan
+      </button>
+      <button data-view="history" onclick="switchView('history')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+        <span class="flex items-center gap-3">
+          <i data-lucide="history" class="w-4 h-4"></i>
+          Previous Records
+        </span>
+        <span id="nav-history-count" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-semibold">0</span>
+      </button>
+      <button data-view="analytics" onclick="switchView('analytics')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        Insights
+      </button>
+
+      <p class="px-3 pt-5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">System</p>
+      <button data-view="settings" onclick="switchView('settings')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+        Settings & Model
+      </button>
+    </nav>
+
+    <!-- Model Status Footer -->
+    <div class="p-4 border-t border-slate-200 bg-slate-50/70">
+      <div id="model-status" class="flex items-center gap-2 text-xs font-medium text-slate-700">
+        <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+        <span>Loading AI model...</span>
+      </div>
+      <p id="model-meta" class="text-[11px] text-slate-500 mt-1">Teachable Machine</p>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Top Header -->
+    <header class="h-16 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between sticky top-0 z-20">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleSidebar(true)" class="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <h2 id="page-title" class="text-lg font-bold text-slate-900">Analyze Leaf</h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="exportCSV()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          Export CSV
+        </button>
+        <button onclick="switchView('analyze')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          New Scan
+        </button>
+      </div>
+    </header>
+
+    <!-- Views Container -->
+    <main class="flex-1 p-4 lg:p-8 max-w-6xl w-full mx-auto">
+
+      <!-- VIEW 1: ANALYZE LEAF -->
+      <section id="view-analyze" class="view-section space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Upload Card -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col">
+            <h3 class="text-base font-semibold text-slate-900 mb-4">1. Insert Tea Leaf Image</h3>
+
+            <div
+              id="drop-zone"
+              class="border-2 border-dashed border-slate-300 bg-slate-50 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/40 transition min-h-[280px] relative overflow-hidden"
+            >
+              <input id="image-input" type="file" accept="image/*" class="hidden" />
+              <div id="drop-placeholder" class="space-y-2">
+                <div class="text-4xl">📷</div>
+                <p class="text-sm font-medium text-slate-700">Drag & drop a tea leaf photo here</p>
+                <p class="text-xs text-slate-500">or click to browse from your device</p>
+              </div>
+              <img id="preview-image" alt="Tea leaf preview" class="hidden max-h-[320px] w-auto rounded-lg object-contain mx-auto" />
+            </div>
+
+            <!-- Optional Notes / Field Tag -->
+            <div class="mt-4">
+              <label class="block text-xs font-medium text-slate-600 mb-1">Field / Batch Note (optional)</label>
+              <input id="scan-note" type="text" placeholder="e.g., Block B, North ridge, morning pick" class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+            </div>
+
+            <div class="mt-4 flex gap-3">
+              <button onclick="document.getElementById('image-input').click()" class="flex-1 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg transition">
+                Choose Image
+              </button>
+              <button id="analyze-btn" onclick="runPrediction()" disabled class="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition">
+                Analyze Leaf
+              </button>
+            </div>
+            <p id="error-msg" class="text-xs text-rose-600 mt-3 hidden"></p>
+          </div>
+
+          <!-- Results Card -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-base font-semibold text-slate-900">2. AI Conclusion</h3>
+              <span id="inference-time" class="text-xs text-slate-500"></span>
+            </div>
+
+            <div id="results-empty" class="flex-1 flex flex-col items-center justify-center text-center py-12 text-slate-400">
+              <i data-lucide="leaf" class="w-10 h-10 mb-3 opacity-40"></i>
+              <p class="text-sm text-slate-500">Upload a tea leaf photo to see what Teasense thinks.</p>
+            </div>
+
+            <div id="results-content" class="hidden space-y-5 flex-1">
+              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-5">
+                <div class="flex items-center justify-between mb-1">
+                  <p class="text-xs uppercase tracking-wider text-emerald-700 font-semibold">Top Diagnosis</p>
+                  <span class="text-[11px] font-medium text-emerald-700 bg-white border border-emerald-200 px-2 py-0.5 rounded-full">Saved to History</span>
+                </div>
+                <div class="flex items-end justify-between gap-4">
+                  <h4 id="top-class-name" class="text-2xl font-bold text-slate-900 break-words">—</h4>
+                  <span id="top-class-prob" class="text-2xl font-bold text-emerald-600 shrink-0">0%</span>
+                </div>
+              </div>
+
+              <div>
+                <p class="text-xs uppercase tracking-wider text-slate-500 font-semibold mb-3">Confidence Breakdown</p>
+                <div id="predictions-list" class="space-y-3"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: BATCH SCAN -->
+      <section id="view-batch" class="view-section hidden space-y-6">
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <h3 class="text-base font-semibold text-slate-900 mb-1">Batch Leaf Inspection</h3>
+          <p class="text-xs text-slate-500 mb-4">Select multiple tea leaf photos at once. Teasense will analyze each one and save all results to Previous Records.</p>
+
+          <label class="border-2 border-dashed border-slate-300 bg-slate-50 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/40 transition">
+            <input id="batch-input" type="file" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
+            <i data-lucide="upload-cloud" class="w-8 h-8 text-emerald-600 mb-2"></i>
+            <span class="text-sm font-medium text-slate-700">Click to select multiple images</span>
+            <span class="text-xs text-slate-500 mt-1">JPG, PNG, WebP</span>
+          </label>
+
+          <div id="batch-progress" class="hidden mt-4 text-xs font-medium text-emerald-700"></div>
+          <div id="batch-results" class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PREVIOUS RECORDS (HISTORY) -->
+      <section id="view-history" class="view-section hidden space-y-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row gap-3 sm:items-center justify-between">
+          <div class="flex flex-1 gap-3">
+            <input id="history-search" oninput="renderHistory()" type="text" placeholder="Search by filename, diagnosis, or note..." class="flex-1 max-w-sm px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500" />
+            <select id="history-filter" onchange="renderHistory()" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-500">
+              <option value="ALL">All Conditions</option>
+            </select>
+          </div>
+          <button onclick="clearHistory()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-600 border border-rose-200 bg-rose-50 hover:bg-rose-100 rounded-lg transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            Clear All
+          </button>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  <th class="py-3 px-4">Image</th>
+                  <th class="py-3 px-4">File & Note</th>
+                  <th class="py-3 px-4">Diagnosis</th>
+                  <th class="py-3 px-4">Confidence</th>
+                  <th class="py-3 px-4">Date & Time</th>
+                  <th class="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="history-empty" class="hidden py-12 text-center text-slate-400">
+            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+            <p class="text-sm text-slate-500">No previous records found.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: INSIGHTS / ANALYTICS -->
+      <section id="view-analytics" class="view-section hidden space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-medium text-slate-500">Total Scans</p>
+            <p id="stat-total" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-medium text-slate-500">Average Confidence</p>
+            <p id="stat-avg-conf" class="text-3xl font-bold text-emerald-600 mt-1">0%</p>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-medium text-slate-500">Most Frequent Finding</p>
+            <p id="stat-top-label" class="text-xl font-bold text-slate-900 mt-2 truncate">—</p>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <h3 class="text-base font-semibold text-slate-900 mb-4">Condition Distribution</h3>
+          <div id="analytics-bars" class="space-y-3 text-sm text-slate-500">
+            No data yet. Analyze some leaves to see insights.
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: SETTINGS & MODEL -->
+      <section id="view-settings" class="view-section hidden space-y-6">
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+          <h3 class="text-base font-semibold text-slate-900">AI Model Information</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500 mb-1">Hardcoded Model URL</p>
+              <p id="settings-model-url" class="font-mono text-xs text-slate-800 break-all"></p>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500 mb-1">Storage Usage</p>
+              <p id="settings-storage" class="text-sm font-medium text-slate-800">Saved locally in your browser</p>
+            </div>
+          </div>
+          <div class="pt-2 flex flex-wrap gap-3">
+            <button onclick="exportCSV()" class="px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition">
+              Download Records (CSV)
+            </button>
+            <button onclick="exportJSON()" class="px-4 py-2 text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg transition">
+              Download Records (JSON)
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // HARDCODED MODEL CONFIGURATION
+    // Replace the URL below with your Teachable Machine shareable model link.
+    // =========================================================================
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/YOUR_MODEL_URL_HERE/";
+    const STORAGE_KEY = "teasense_records_v1";
+
+    let model = null;
+    let imageLoaded = false;
+    let currentFileName = "leaf_image.jpg";
+    let currentDataUrl = "";
+    let records = loadRecords();
+
+    const statusBadge = document.getElementById('model-status');
+    const modelMeta = document.getElementById('model-meta');
+    const errorEl = document.getElementById('error-msg');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const dropZone = document.getElementById('drop-zone');
+    const imageInput = document.getElementById('image-input');
+    const previewImg = document.getElementById('preview-image');
+    const dropPlaceholder = document.getElementById('drop-placeholder');
+
+    const PAGE_TITLES = {
+      analyze: "Analyze Leaf",
+      batch: "Batch Scan",
+      history: "Previous Records",
+      analytics: "Insights",
+      settings: "Settings & Model"
+    };
+
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function switchView(view) {
+      document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-' + view).classList.remove('hidden');
+      document.getElementById('page-title').textContent = PAGE_TITLES[view] || "Teasense";
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.view === view) {
+          btn.classList.add('bg-emerald-50', 'text-emerald-700');
+          btn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+        } else {
+          btn.classList.remove('bg-emerald-50', 'text-emerald-700');
+          btn.classList.add('text-slate-600', 'hover:bg-slate-100');
+        }
+      });
+
+      if (view === 'history') renderHistory();
+      if (view === 'analytics') renderAnalytics();
+      toggleSidebar(false);
+    }
+
+    function setStatus(text, colorClass) {
+      statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass}"></span><span>${text}</span>`;
+    }
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.classList.remove('hidden');
+    }
+
+    function updateAnalyzeButton() {
+      analyzeBtn.disabled = !(model && imageLoaded);
+    }
+
+    // LocalStorage helpers
+    function loadRecords() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveRecords() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      document.getElementById('nav-history-count').textContent = records.length;
+      document.getElementById('settings-storage').textContent = `${records.length} record(s) saved locally`;
+      updateFilterOptions();
+    }
+
+    function updateFilterOptions() {
+      const sel = document.getElementById('history-filter');
+      const current = sel.value;
+      const labels = [...new Set(records.map(r => r.label))].sort();
+      sel.innerHTML = `<option value="ALL">All Conditions</option>` +
+        labels.map(l => `<option value="${l}">${l}</option>`).join('');
+      if (labels.includes(current)) sel.value = current;
+    }
+
+    // Compress image into a small thumbnail so localStorage stays fast and doesn't fill up
+    function createThumbnail(imgEl, maxSize = 120) {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(maxSize / imgEl.naturalWidth, maxSize / imgEl.naturalHeight, 1);
+      canvas.width = Math.max(1, Math.round(imgEl.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(imgEl.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.7);
+    }
+
+    // Load hardcoded Teachable Machine model
+    async function initModel() {
+      document.getElementById('settings-model-url').textContent = MODEL_URL;
+      try {
+        const base = MODEL_URL.endsWith('/') ? MODEL_URL : MODEL_URL + '/';
+        model = await tmImage.load(base + 'model.json', base + 'metadata.json');
+        const count = model.getTotalClasses();
+        setStatus('AI Ready', 'bg-emerald-500');
+        modelMeta.textContent = `${count} classes loaded`;
+        updateAnalyzeButton();
+      } catch (err) {
+        console.error(err);
+        setStatus('Model failed to load', 'bg-rose-500');
+        modelMeta.textContent = 'Check MODEL_URL in HTML';
+        showError('Could not load the hardcoded model. Verify MODEL_URL in the HTML file.');
+      }
+    }
+
+    // Single Image Upload
+    dropZone.addEventListener('click', () => imageInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-emerald-500', 'bg-emerald-50');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-emerald-500', 'bg-emerald-50');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-emerald-500', 'bg-emerald-50');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) handleImageFile(file);
+    });
+    imageInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) handleImageFile(file);
+    });
+
+    function handleImageFile(file) {
+      currentFileName = file.name;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        currentDataUrl = event.target.result;
+        previewImg.onload = () => {
+          imageLoaded = true;
+          updateAnalyzeButton();
+          if (model) runPrediction();
+        };
+        previewImg.src = currentDataUrl;
+        previewImg.classList.remove('hidden');
+        dropPlaceholder.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function runPrediction() {
+      if (!model || !imageLoaded) return;
+
+      const t0 = performance.now();
+      const predictions = await model.predict(previewImg, false);
+      const t1 = performance.now();
+      predictions.sort((a, b) => b.probability - a.probability);
+
+      const top = predictions[0];
+      const note = document.getElementById('scan-note').value.trim();
+
+      // Save to history
+      records.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        filename: currentFileName,
+        note: note,
+        label: top.className,
+        confidence: Number((top.probability * 100).toFixed(1)),
+        predictions: predictions.map(p => ({ className: p.className, pct: Number((p.probability * 100).toFixed(1)) })),
+        timestamp: new Date().toISOString(),
+        thumbnail: createThumbnail(previewImg)
+      });
+      saveRecords();
+
+      // Render UI
+      document.getElementById('results-empty').classList.add('hidden');
+      document.getElementById('results-content').classList.remove('hidden');
+      document.getElementById('inference-time').textContent = `Analyzed in ${Math.round(t1 - t0)} ms`;
+      document.getElementById('top-class-name').textContent = top.className;
+      document.getElementById('top-class-prob').textContent = `${(top.probability * 100).toFixed(1)}%`;
+
+      const listEl = document.getElementById('predictions-list');
+      listEl.innerHTML = '';
+      predictions.forEach((p, idx) => {
+        const pct = (p.probability * 100).toFixed(1);
+        const barColor = idx === 0 ? 'bg-emerald-500' : 'bg-slate-300';
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <div class="flex justify-between text-sm mb-1">
+            <span class="${idx === 0 ? 'text-slate-900 font-semibold' : 'text-slate-600'}">${p.className}</span>
+            <span class="font-mono text-xs text-slate-600">${pct}%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="${barColor} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+          </div>
+        `;
+        listEl.appendChild(row);
+      });
+    }
+
+    // Batch Scan
+    async function handleBatchUpload(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      if (!model) {
+        alert('Please wait until the AI model finishes loading.');
+        return;
+      }
+
+      const progressEl = document.getElementById('batch-progress');
+      const resultsEl = document.getElementById('batch-results');
+      progressEl.classList.remove('hidden');
+      resultsEl.innerHTML = '';
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        progressEl.textContent = `Processing ${i + 1} of ${files.length}: ${file.name}...`;
+
+        const img = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+        const preds = await model.predict(img, false);
+        preds.sort((a, b) => b.probability - a.probability);
+        const top = preds[0];
+        const thumb = createThumbnail(img);
+
+        records.unshift({
+          id: Date.now() + i,
+          filename: file.name,
+          note: 'Batch scan',
+          label: top.className,
+          confidence: Number((top.probability * 100).toFixed(1)),
+          predictions: preds.map(p => ({ className: p.className, pct: Number((p.probability * 100).toFixed(1)) })),
+          timestamp: new Date().toISOString(),
+          thumbnail: thumb
+        });
+
+        const card = document.createElement('div');
+        card.className = 'p-3 border border-slate-200 rounded-xl flex items-center gap-3 bg-slate-50';
+        card.innerHTML = `
+          <img src="${thumb}" class="w-14 h-14 rounded-lg object-cover border border-slate-200 bg-white shrink-0" />
+          <div class="min-w-0">
+            <p class="text-xs text-slate-500 truncate">${file.name}</p>
+            <p class="text-sm font-bold text-slate-900 truncate">${top.className}</p>
+            <p class="text-xs font-semibold text-emerald-600">${(top.probability * 100).toFixed(1)}%</p>
+          </div>
+        `;
+        resultsEl.appendChild(card);
+      }
+
+      saveRecords();
+      progressEl.textContent = `Done! Analyzed ${files.length} image(s) and saved to Previous Records.`;
+      e.target.value = '';
+    }
+
+    // History Table
+    function renderHistory() {
+      const q = document.getElementById('history-search').value.toLowerCase();
+      const filter = document.getElementById('history-filter').value;
+      const tbody = document.getElementById('history-table-body');
+      const empty = document.getElementById('history-empty');
+
+      const filtered = records.filter(r => {
+        const matchesFilter = filter === 'ALL' || r.label === filter;
+        const matchesQuery = !q ||
+          r.filename.toLowerCase().includes(q) ||
+          r.label.toLowerCase().includes(q) ||
+          (r.note && r.note.toLowerCase().includes(q));
+        return matchesFilter && matchesQuery;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      tbody.innerHTML = filtered.map(r => {
+        const dt = new Date(r.timestamp).toLocaleString();
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4">
+              <img src="${r.thumbnail}" alt="" class="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white" />
+            </td>
+            <td class="py-3 px-4">
+              <p class="font-medium text-slate-900 truncate max-w-[200px]">${r.filename}</p>
+              <p class="text-xs text-slate-500 truncate max-w-[200px]">${r.note || '—'}</p>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                ${r.label}
+              </span>
+            </td>
+            <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700">${r.confidence}%</td>
+            <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">${dt}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="deleteRecord(${r.id})" class="text-xs text-rose-600 hover:text-rose-800 font-medium">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function deleteRecord(id) {
+      records = records.filter(r => r.id !== id);
+      saveRecords();
+      renderHistory();
+    }
+
+    function clearHistory() {
+      if (!records.length) return;
+      if (confirm('Delete all previous scan records?')) {
+        records = [];
+        saveRecords();
+        renderHistory();
+      }
+    }
+
+    // Analytics
+    function renderAnalytics() {
+      const total = records.length;
+      document.getElementById('stat-total').textContent = total;
+      const barsEl = document.getElementById('analytics-bars');
+
+      if (!total) {
+        document.getElementById('stat-avg-conf').textContent = '0%';
+        document.getElementById('stat-top-label').textContent = '—';
+        barsEl.innerHTML = 'No data yet. Analyze some leaves to see insights.';
+        return;
+      }
+
+      const avg = records.reduce((s, r) => s + r.confidence, 0) / total;
+      document.getElementById('stat-avg-conf').textContent = `${avg.toFixed(1)}%`;
+
+      const counts = {};
+      records.forEach(r => counts[r.label] = (counts[r.label] || 0) + 1);
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+
+      document.getElementById('stat-top-label').textContent = `${sorted[0][0]} (${sorted[0][1]})`;
+
+      barsEl.innerHTML = sorted.map(([label, count]) => {
+        const pct = ((count / total) * 100).toFixed(1);
+        return `
+          <div>
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium text-slate-800">${label}</span>
+              <span class="text-xs text-slate-500">${count} scan(s) • ${pct}%</span>
+            </div>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+              <div class="bg-emerald-500 h-full rounded-full" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Exports
+    function exportCSV() {
+      if (!records.length) return alert('No records to export.');
+      const headers = ['Timestamp', 'Filename', 'Note', 'Diagnosis', 'Confidence (%)'];
+      const rows = records.map(r => [
+        `"${new Date(r.timestamp).toLocaleString()}"`,
+        `"${r.filename.replace(/"/g, '""')}"`,
+        `"${(r.note || '').replace(/"/g, '""')}"`,
+        `"${r.label.replace(/"/g, '""')}"`,
+        r.confidence
+      ].join(','));
+      downloadFile([headers.join(','), ...rows].join('\n'), 'teasense_records.csv', 'text/csv');
+    }
+
+    function exportJSON() {
+      if (!records.length) return alert('No records to export.');
+      downloadFile(JSON.stringify(records, null, 2), 'teasense_records.json', 'application/json');
+    }
+
+    function downloadFile(content, filename, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      saveRecords();
+      initModel();
+    });
+  </script>
+</body>
+</html>
